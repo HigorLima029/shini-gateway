@@ -1,0 +1,35 @@
+#!/bin/sh
+# Leitor do Shini SAL-810G (somente leitura): OPC-UA na 4841 e pagina web na 8081
+DAEMON=/usr/bin/shini_gw
+ARGS="-d /dev/ttyS4 -b 9600 -s 1 -o 4841 -w 8081 -i 2000"
+PIDF=/var/run/shini_gw.loop.pid
+LOG=/tmp/shini_gw.log
+
+start() {
+    [ -f "$PIDF" ] && kill -0 "$(cat $PIDF)" 2>/dev/null && { echo "shini_gw ja esta rodando"; return 0; }
+    (
+        while true; do
+            # evita que o log cresca sem limite
+            [ -f "$LOG" ] && [ "$(wc -c < $LOG)" -gt 1048576 ] && : > "$LOG"
+            $DAEMON $ARGS >> "$LOG" 2>&1
+            sleep 5
+        done
+    ) </dev/null >/dev/null 2>&1 &
+    echo $! > "$PIDF"
+    echo "shini_gw iniciado"
+}
+
+stop() {
+    [ -f "$PIDF" ] && kill "$(cat $PIDF)" 2>/dev/null
+    rm -f "$PIDF"
+    killall shini_gw 2>/dev/null
+    echo "shini_gw parado"
+}
+
+case "$1" in
+    start) start ;;
+    stop) stop ;;
+    restart) stop; sleep 1; start ;;
+    status) pidof shini_gw >/dev/null && echo "rodando (pid $(pidof shini_gw))" || echo "parado" ;;
+    *) echo "uso: $0 {start|stop|restart|status}"; exit 1 ;;
+esac
